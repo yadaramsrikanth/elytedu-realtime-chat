@@ -15,7 +15,7 @@ app.use(
     origin: [
       'http://localhost:5173',
       'http://localhost:5174',
-      'https://elytedu-realtime-chat.onrender.com',
+      'https://elytedu-realtime-chat-1.onrender.com/',
     ],
     credentials: true,
   })
