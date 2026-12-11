@@ -11,6 +11,7 @@ import {
   fetchConversations,
   fetchUsers,
   getOrCreateConversation,
+  markConversationAsRead,
 } from '../api/chatApi';
 import { normalizeMessage } from '../utils/messageMapper';
 import {
@@ -64,6 +65,31 @@ function ChatPage() {
 
   const currentUserIdRef = useRef(currentUser?.id || currentUser?._id || '');
   const activeConversationIdRef = useRef(selectedConversationId);
+  const inFlightReadConvRef = useRef(new Set());
+
+  const markActiveConversationRead = async (conversationId) => {
+    if (!conversationId) {
+      return;
+    }
+    const convKey = conversationId.toString();
+    if (inFlightReadConvRef.current.has(convKey)) {
+      return;
+    }
+
+    inFlightReadConvRef.current.add(convKey);
+    try {
+      await markConversationAsRead(convKey);
+      setConversations((prev) =>
+        prev.map((conv) =>
+          conv._id?.toString() === convKey ? { ...conv, unreadCount: 0 } : conv
+        )
+      );
+    } catch {
+      // Keep UI responsive if read-sync fails; next open/refresh will retry.
+    } finally {
+      inFlightReadConvRef.current.delete(convKey);
+    }
+  };
 
   useEffect(() => {
     currentUserIdRef.current = currentUser?.id || currentUser?._id || '';
@@ -160,6 +186,22 @@ function ChatPage() {
         });
         setMessagesPagination(response?.data?.pagination || null);
         setMessagesError('');
+
+        const hasUnreadIncoming = rawMessages.some((msg) => {
+          const senderId =
+            typeof msg.sender === 'object' && msg.sender !== null
+              ? msg.sender._id || msg.sender.id
+              : msg.sender;
+          return (
+            senderId &&
+            userId &&
+            senderId.toString() !== userId.toString() &&
+            !msg.readAt
+          );
+        });
+        if (hasUnreadIncoming) {
+          markActiveConversationRead(selectedConversationId);
+        }
       })
       .catch(() => {
         if (!isActive) {
@@ -202,11 +244,43 @@ function ChatPage() {
         rawMessage.conversation.toString() === activeConvId.toString()
       ) {
         setMessages((prev) => appendMessageUnique(prev, normalized));
+        const senderId =
+          typeof rawMessage.sender === 'object' && rawMessage.sender !== null
+            ? rawMessage.sender._id || rawMessage.sender.id
+            : rawMessage.sender;
+        if (
+          senderId &&
+          currentUserIdRef.current &&
+          senderId.toString() !== currentUserIdRef.current.toString()
+        ) {
+          markActiveConversationRead(activeConvId);
+        }
       }
 
       setConversations((prev) =>
         applyIncomingMessageToConversations(prev, rawMessage, activeConvId)
       );
+    };
+
+    const handleMessagesRead = (payload) => {
+      const { conversationId, readAt } = payload || {};
+      if (!conversationId) {
+        return;
+      }
+
+      const activeConvId = activeConversationIdRef.current;
+      if (
+        activeConvId &&
+        conversationId.toString() === activeConvId.toString()
+      ) {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.sender === 'me' && !msg.readAt
+              ? { ...msg, readAt: readAt || new Date().toISOString(), status: 'read' }
+              : msg
+          )
+        );
+      }
     };
 
     const handleMessageMutation = (payload) => {
@@ -232,11 +306,13 @@ function ChatPage() {
     socket.on('message:new', handleIncomingMessage);
     socket.on('message:updated', handleMessageMutation);
     socket.on('message:deleted', handleMessageMutation);
+    socket.on('messages:read', handleMessagesRead);
 
     return () => {
       socket.off('message:new', handleIncomingMessage);
       socket.off('message:updated', handleMessageMutation);
       socket.off('message:deleted', handleMessageMutation);
+      socket.off('messages:read', handleMessagesRead);
     };
   }, [authenticatedUserId]);
 
@@ -278,6 +354,9 @@ function ChatPage() {
           conv._id === existingConv._id ? { ...conv, unreadCount: 0 } : conv
         )
       );
+      if ((existingConv.unreadCount || 0) > 0) {
+        markActiveConversationRead(existingConv._id);
+      }
       return;
     }
 

@@ -12,7 +12,12 @@ const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
 
 app.use(
   cors({
-    origin: clientUrl,
+    origin: [
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'https://elytedu-realtime-chat.onrender.com',
+    ],
+    credentials: true,
   })
 );
 app.use(express.json());

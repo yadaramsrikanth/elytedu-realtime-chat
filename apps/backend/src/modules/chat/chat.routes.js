@@ -6,6 +6,7 @@ const {
   messageIdValidation,
   editMessageValidation,
   conversationUploadSignatureValidation,
+  conversationIdValidation,
 } = require('./chat.validation');
 const chatController = require('./chat.controller');
 
@@ -25,6 +26,13 @@ router.get(
   authMiddleware,
   conversationMessagesValidation,
   chatController.getConversationMessages
+);
+
+router.patch(
+  '/conversations/:conversationId/read',
+  authMiddleware,
+  conversationIdValidation,
+  chatController.markConversationAsRead
 );
 
 router.post(

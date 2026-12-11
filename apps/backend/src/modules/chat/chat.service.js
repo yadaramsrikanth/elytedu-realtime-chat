@@ -729,6 +729,46 @@ const createVideoUploadSignature = ({ conversationId, userId }) =>
 const createVoiceUploadSignature = ({ conversationId, userId }) =>
   createMediaUploadSignature({ conversationId, userId, mediaType: 'voice' });
 
+/**
+ * Marks all unread messages sent by the other participant in a conversation as read.
+ * @param {{ conversationId: string, userId: string }} payload
+ */
+const markConversationAsRead = async ({ conversationId, userId }) => {
+  const conversation = await verifyConversationParticipant(
+    conversationId,
+    userId
+  );
+
+  const now = new Date();
+  const baseFilter = {
+    conversation: conversationId,
+    sender: { $ne: userId },
+    readAt: null,
+  };
+
+  const [undeliveredResult, deliveredResult] = await Promise.all([
+    Message.updateMany(
+      { ...baseFilter, deliveredAt: null },
+      { $set: { deliveredAt: now, readAt: now } }
+    ),
+    Message.updateMany(
+      { ...baseFilter, deliveredAt: { $ne: null } },
+      { $set: { readAt: now } }
+    ),
+  ]);
+
+  const modifiedCount =
+    (undeliveredResult?.modifiedCount || 0) +
+    (deliveredResult?.modifiedCount || 0);
+
+  return {
+    conversationId: conversationId.toString(),
+    readAt: now.toISOString(),
+    modifiedCount,
+    recipientId: findRecipientId(conversation, userId),
+  };
+};
+
 module.exports = {
   verifyConversationParticipant,
   verifyImageAsset,
@@ -743,5 +783,6 @@ module.exports = {
   createImageUploadSignature,
   createVideoUploadSignature,
   createVoiceUploadSignature,
+  markConversationAsRead,
   buildParticipantKey,
 };

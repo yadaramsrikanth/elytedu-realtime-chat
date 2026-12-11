@@ -70,4 +70,5 @@ module.exports = {
   messageIdValidation,
   editMessageValidation,
   conversationUploadSignatureValidation,
+  conversationIdValidation: conversationUploadSignatureValidation,
 };

@@ -144,6 +144,32 @@ const createVoiceUploadSignature = async (req, res, next) => {
   }
 };
 
+const markConversationAsRead = async (req, res, next) => {
+  try {
+    const { conversationId, readAt, modifiedCount, recipientId } =
+      await chatService.markConversationAsRead({
+        conversationId: req.params.conversationId,
+        userId: req.user.id,
+      });
+
+    const io = req.app.get('io');
+    if (io && modifiedCount > 0 && recipientId) {
+      io.to(`user:${recipientId}`).emit('messages:read', {
+        conversationId,
+        readAt,
+      });
+    }
+
+    return sendSuccess(res, 200, 'Messages marked as read.', {
+      conversationId,
+      readAt,
+      modifiedCount,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   getUserConversations,
   getOrCreateConversation,
@@ -153,4 +179,5 @@ module.exports = {
   createImageUploadSignature,
   createVideoUploadSignature,
   createVoiceUploadSignature,
+  markConversationAsRead,
 };

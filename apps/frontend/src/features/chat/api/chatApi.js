@@ -92,3 +92,14 @@ export const requestVoiceUploadSignature = async (conversationId) => {
   );
   return response.data;
 };
+
+/**
+ * Marks all unread incoming messages in a conversation as read.
+ * @param {string} conversationId
+ */
+export const markConversationAsRead = async (conversationId) => {
+  const response = await axiosClient.patch(
+    `/api/v1/chat/conversations/${conversationId}/read`
+  );
+  return response.data;
+};
